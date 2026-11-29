@@ -12,7 +12,6 @@ export default async function handler(req, res) {
     const nowUtc = Date.now();
     const kstNow = new Date(nowUtc + 9 * 60 * 60 * 1000);
     const kstSlightlyBack = new Date(nowUtc + 9 * 60 * 60 * 1000 - 2 * 60 * 1000);
-    const kst10mBack = new Date(nowUtc + 9 * 60 * 60 * 1000 - 10 * 60 * 1000);
     const kst6hAgo = new Date(nowUtc + 9 * 60 * 60 * 1000 - 6 * 60 * 60 * 1000);
     const kst1hAgo = new Date(nowUtc + 9 * 60 * 60 * 1000 - 60 * 60 * 1000);
 
@@ -25,7 +24,7 @@ export default async function handler(req, res) {
         return `${yyyy}${mm}${dd}${hh}${min}`;
     };
 
-    const fetchWithTimeoutServer = async (url, options = {}, timeoutMs = 12000) => {
+    const fetchWithTimeoutServer = async (url, options = {}, timeoutMs = 15000) => {
         const controller = new AbortController();
         const id = setTimeout(() => controller.abort(new Error('SERVER_FETCH_TIMEOUT')), timeoutMs);
         try {
@@ -46,7 +45,6 @@ export default async function handler(req, res) {
 
     const tm2 = formatKst(kstNow);
     const tm2Fallback = formatKst(kstSlightlyBack);
-    const tm2Older = formatKst(kst10mBack);
     const tm1_6h = formatKst(kst6hAgo);
     const tm1_1h = formatKst(kst1hAgo);
 
@@ -67,7 +65,7 @@ export default async function handler(req, res) {
             try {
                 const imgRes = await fetchWithTimeoutServer(nphWrnUrl, {
                     headers: { 'User-Agent': 'Mozilla/5.0' }
-                }, 10000);
+                }, 12000);
                 if (imgRes.ok) {
                     const buf = Buffer.from(await imgRes.arrayBuffer());
                     const isPng = buf.length > 1000 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47;
@@ -82,14 +80,14 @@ export default async function handler(req, res) {
             return res.status(404).end();
         }
 
-        // 2. 해양기상부이(kma_buoy2) 6시간 + 파고부이/등표(sea_obs) 최신 조회
+        // 2. 해양기상부이(kma_buoy2) 최근 6시간 + 파고부이/등표(sea_obs) 최신 조회
         if (type === 'buoy') {
             const buoy2Url = `https://apihub.kma.go.kr/api/typ01/url/kma_buoy2.php?tm1=${tm1_6h}&tm2=${tm2}&stn=0&help=1&authKey=${cleanKey}`;
             const seaObsUrl = `https://apihub.kma.go.kr/api/typ01/url/sea_obs.php?tm=${tm2}&stn=0&help=0&authKey=${cleanKey}`;
 
             const [resBuoy2, resSea] = await Promise.allSettled([
-                fetchWithTimeoutServer(buoy2Url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000),
-                fetchWithTimeoutServer(seaObsUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 10000)
+                fetchWithTimeoutServer(buoy2Url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 18000),
+                fetchWithTimeoutServer(seaObsUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000)
             ]);
 
             const decoder = new TextDecoder('euc-kr');
@@ -100,38 +98,28 @@ export default async function handler(req, res) {
                 buoy2Text = decoder.decode(await resBuoy2.value.arrayBuffer());
             }
             if (!hasDataRows(buoy2Text)) {
-                for (const fbTm of [tm2Fallback, tm2Older]) {
-                    try {
-                        const buoy2RetryUrl = `https://apihub.kma.go.kr/api/typ01/url/kma_buoy2.php?tm1=${tm1_6h}&tm2=${fbTm}&stn=0&help=1&authKey=${cleanKey}`;
-                        const retryRes = await fetchWithTimeoutServer(buoy2RetryUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
-                        if (retryRes.ok) {
-                            const retryText = decoder.decode(await retryRes.arrayBuffer());
-                            if (hasDataRows(retryText)) {
-                                buoy2Text = retryText;
-                                break;
-                            }
-                        }
-                    } catch (e) {}
-                }
+                try {
+                    const buoy2RetryUrl = `https://apihub.kma.go.kr/api/typ01/url/kma_buoy2.php?tm1=${tm1_6h}&tm2=${tm2Fallback}&stn=0&help=1&authKey=${cleanKey}`;
+                    const retryRes = await fetchWithTimeoutServer(buoy2RetryUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000);
+                    if (retryRes.ok) {
+                        const retryText = decoder.decode(await retryRes.arrayBuffer());
+                        if (hasDataRows(retryText)) buoy2Text = retryText;
+                    }
+                } catch (e) {}
             }
 
             if (resSea.status === 'fulfilled' && resSea.value.ok) {
                 seaText = decoder.decode(await resSea.value.arrayBuffer());
             }
             if (!hasDataRows(seaText)) {
-                for (const fbSeaTm of [tm2Fallback, tm2Older]) {
-                    try {
-                        const seaRetryUrl = `https://apihub.kma.go.kr/api/typ01/url/sea_obs.php?tm=${fbSeaTm}&stn=0&help=0&authKey=${cleanKey}`;
-                        const retrySeaRes = await fetchWithTimeoutServer(seaRetryUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 10000);
-                        if (retrySeaRes.ok) {
-                            const retrySeaText = decoder.decode(await retrySeaRes.arrayBuffer());
-                            if (hasDataRows(retrySeaText)) {
-                                seaText = retrySeaText;
-                                break;
-                            }
-                        }
-                    } catch (e) {}
-                }
+                try {
+                    const seaRetryUrl = `https://apihub.kma.go.kr/api/typ01/url/sea_obs.php?tm=${tm2Fallback}&stn=0&help=0&authKey=${cleanKey}`;
+                    const retrySeaRes = await fetchWithTimeoutServer(seaRetryUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
+                    if (retrySeaRes.ok) {
+                        const retrySeaText = decoder.decode(await retrySeaRes.arrayBuffer());
+                        if (hasDataRows(retrySeaText)) seaText = retrySeaText;
+                    }
+                } catch (e) {}
             }
 
             const combined = `===BUOY2_START===\n${buoy2Text}\n===SEAOBS_START===\n${seaText}`;
@@ -155,7 +143,7 @@ export default async function handler(req, res) {
 
                 const url = `https://apihub.kma.go.kr/api/typ01/url/sea_obs.php?tm=${tmHour}&stn=0&help=0&authKey=${cleanKey}`;
                 hourlyPromises.push(
-                    fetchWithTimeoutServer(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 9000)
+                    fetchWithTimeoutServer(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000)
                         .then(async (r) => (r.ok ? decoder.decode(await r.arrayBuffer()) : ''))
                         .catch(() => '')
                 );
@@ -179,7 +167,7 @@ export default async function handler(req, res) {
 
             for (const wUrl of warnUrls) {
                 try {
-                    const wRes = await fetchWithTimeoutServer(wUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 10000);
+                    const wRes = await fetchWithTimeoutServer(wUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
                     if (wRes.ok) {
                         const text = decoder.decode(await wRes.arrayBuffer());
                         const dataLines = text.split('\n').filter(l => l.trim() && !l.trim().startsWith('#'));
@@ -193,7 +181,7 @@ export default async function handler(req, res) {
             }
 
             try {
-                const statusRes = await fetchWithTimeoutServer('https://www.weather.go.kr/w/weather/warning/status.do', { headers: kmaWebHeaders }, 10000);
+                const statusRes = await fetchWithTimeoutServer('https://www.weather.go.kr/w/weather/warning/status.do', { headers: kmaWebHeaders }, 12000);
                 if (statusRes.ok) {
                     const html = await statusRes.text();
                     const syntheticLines = [];
@@ -251,7 +239,7 @@ export default async function handler(req, res) {
         // 4-1. AWS 초고속 최신 스냅샷 (전국 stn=0)
         if (type === 'aws_now') {
             const targetUrl = `https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-aws2_min?stn=0&disp=0&help=0&authKey=${cleanKey}`;
-            const response = await fetchWithTimeoutServer(targetUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
+            const response = await fetchWithTimeoutServer(targetUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000);
             const buffer = Buffer.from(await response.arrayBuffer());
             if (!response.ok || buffer.length <= 5) {
                 return res.status(200).send('# AWS_EMPTY_OR_ERROR\n');
@@ -264,12 +252,12 @@ export default async function handler(req, res) {
         // 4-2. AWS 특정 단일 관측소 직전 1시간 1분 단위 실측 이력
         if (type === 'aws') {
             const targetUrl = `https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-aws2_min?tm1=${tm1_1h}&tm2=${tm2}&stn=${cleanStn}&disp=0&help=0&authKey=${cleanKey}`;
-            let response = await fetchWithTimeoutServer(targetUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
+            let response = await fetchWithTimeoutServer(targetUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000);
             let buffer = Buffer.from(await response.arrayBuffer());
 
             if (buffer.length <= 10) {
                 const retryUrl = `https://apihub.kma.go.kr/api/typ01/cgi-bin/url/nph-aws2_min?tm1=${tm1_1h}&tm2=${tm2Fallback}&stn=${cleanStn}&disp=0&help=0&authKey=${cleanKey}`;
-                response = await fetchWithTimeoutServer(retryUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 12000);
+                response = await fetchWithTimeoutServer(retryUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } }, 15000);
                 buffer = Buffer.from(await response.arrayBuffer());
             }
 
