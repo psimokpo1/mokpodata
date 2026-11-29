@@ -526,6 +526,12 @@ function renderOperationBoard() {
             let hasGaleGyeongbo = false;
             let isUsingBypassRoute = false;
 
+            const westSouthAlert = activeSeaWarnings['서해남부남쪽안쪽먼바다'] || '';
+            const southWestAlert = activeSeaWarnings['남해서부서쪽먼바다'] || '';
+            const isWestSouthGyeongbo = westSouthAlert.includes('경보') && !westSouthAlert.includes('예비') && !westSouthAlert.includes('예정');
+            const isSouthWestGyeongbo = southWestAlert.includes('경보') && !southWestAlert.includes('예비') && !southWestAlert.includes('예정');
+            const hasBothGaleGyeongbo = isWestSouthGyeongbo && isSouthWestGyeongbo;
+
             if (parsed.relatedSeas && parsed.relatedSeas.length > 0) {
                 for (let sea of parsed.relatedSeas) {
                     let alertType = activeSeaWarnings[sea];
@@ -537,9 +543,7 @@ function renderOperationBoard() {
                             hasRealIssuedWarning = true;
                             if (alertType.includes('경보')) {
                                 if (parsed.hasBypassRoute && (sea === '서해남부남쪽안쪽먼바다' || sea === '남해서부서쪽먼바다')) {
-                                    const westSouthAlert = activeSeaWarnings['서해남부남쪽안쪽먼바다'] || '';
-                                    const southWestAlert = activeSeaWarnings['남해서부서쪽먼바다'] || '';
-                                    if (westSouthAlert.includes('경보') && southWestAlert.includes('경보')) {
+                                    if (hasBothGaleGyeongbo) {
                                         hasGaleGyeongbo = true;
                                     } else {
                                         isUsingBypassRoute = true;
@@ -651,11 +655,13 @@ function renderOperationBoard() {
             }
 
             if (parsed.tonnage >= 2000) {
-                if (hasGaleGyeongbo || isAnyWindDanger || isAnyWaveDanger) {
+                if (hasBothGaleGyeongbo) {
+                    status = 'danger'; statusBadge = '<span class="status-badge badge-danger">🔴 통제위험(풍랑경보)</span>'; countDanger++;
+                } else if (isAnyWindDanger || isAnyWaveDanger) {
                     status = 'danger'; statusBadge = '<span class="status-badge badge-danger">🔴 통제위험</span>'; countDanger++;
                 } else if (isAnyWindWarn || isAnyWaveWarn) {
                     status = 'warn'; statusBadge = '<span class="status-badge badge-warn">🟡 통제주의</span>'; countWarn++;
-                } else if (isUsingBypassRoute) {
+                } else if (isUsingBypassRoute || isWestSouthGyeongbo || isSouthWestGyeongbo) {
                     status = 'ok'; statusBadge = '<span class="status-badge badge-ok">🟢 정상 (우회항로 가능)</span>'; countOk++;
                 } else {
                     status = 'ok'; statusBadge = '<span class="status-badge badge-ok">🟢 정상 (2,000G/T 이상)</span>'; countOk++;
