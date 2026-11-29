@@ -52,6 +52,8 @@ let latestBuoyData = {
     '맹골수도파고': { stnId: '22481',   type: 'wavebuoy', name: '맹골수도 파고부이',   wind: null, windDir: null, sigWave: '-', maxWave: '-' },
     '진도파고':     { stnId: '22449',   type: 'wavebuoy', name: '진도 파고부이',       wind: null, windDir: null, sigWave: '-', maxWave: '-' },
     '제주항파고':   { stnId: '22453',   type: 'wavebuoy', name: '제주항 파고부이',     wind: null, windDir: null, sigWave: '-', maxWave: '-' },
+    '낙월도파고':   { stnId: '22949',   type: 'wavebuoy', name: '낙월도 파고부이',     wind: null, windDir: null, sigWave: '-', maxWave: '-' },
+    '영광파고':     { stnId: '22475',   type: 'wavebuoy', name: '영광 파고부이',       wind: null, windDir: null, sigWave: '-', maxWave: '-' },
     '해수서파고':   { stnId: '959',     type: 'beacon',   name: '해수서 등표',         wind: '-', windDir: '-', sigWave: '-', maxWave: '-' },
 
     '목포AWS':      { stnId: '165',     type: 'aws',      name: '목포 기상대(AWS)',    wind: '-', gust: '-', windDir: '-', sigWave: null, maxWave: null },
