@@ -50,6 +50,50 @@ function parseWeatherWarnings(rawText) {
     let maxFcStr = "";
     let maxEfStr = "";
 
+    const mapSeaKeyAndAlert = (fullReg, regKo, wrn, lvl, cmd, tmEfStr, fcTimeNum) => {
+        if (!wrn.includes('풍랑') && !wrn.includes('해상')) return;
+
+        let tmEfMs = 0;
+        let efHourStr = "15:00";
+        if (tmEfStr && tmEfStr.length >= 10) {
+            let y = parseInt(tmEfStr.substring(0, 4), 10);
+            let m = parseInt(tmEfStr.substring(4, 6), 10) - 1;
+            let d = parseInt(tmEfStr.substring(6, 8), 10);
+            let h = parseInt(tmEfStr.substring(8, 10), 10);
+            let min = tmEfStr.length >= 12 ? parseInt(tmEfStr.substring(10, 12), 10) : 0;
+            tmEfMs = new Date(y, m, d, h, min, 0).getTime();
+            efHourStr = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+        }
+
+        let alertType = '풍랑예비특보';
+        let isPurePreWarning = lvl.includes('예비') || cmd === '2' || cmd.includes('예비') || wrn.includes('예비') || regKo.includes('예비');
+
+        if (isPurePreWarning) {
+            alertType = '풍랑예비특보';
+        } else {
+            let isGyeongbo = lvl.includes('경보') || wrn.includes('경보');
+            let baseName = isGyeongbo ? '풍랑경보' : '풍랑주의보';
+            if (tmEfMs > 0 && nowMs < tmEfMs) alertType = `${baseName}(발효예정 ${efHourStr})`;
+            else alertType = `${baseName}(발효중)`;
+        }
+
+        if (fullReg.includes('서해남부') && regKo.includes('전남북부')) {
+            setSeaWarningByLatestFc('서해남부앞바다(전남북부)', alertType, fcTimeNum);
+        } else if (fullReg.includes('서해남부') && regKo.includes('전남중부')) {
+            setSeaWarningByLatestFc('서해남부앞바다(전남중부)', alertType, fcTimeNum);
+        } else if (fullReg.includes('서해남부') && regKo.includes('전남남부')) {
+            setSeaWarningByLatestFc('서해남부앞바다(전남남부)', alertType, fcTimeNum);
+        } else if (fullReg.includes('서해남부') && regKo.includes('북쪽안쪽먼바다')) {
+            setSeaWarningByLatestFc('서해남부북쪽안쪽먼바다', alertType, fcTimeNum);
+        } else if (fullReg.includes('서해남부') && regKo.includes('남쪽안쪽먼바다')) {
+            setSeaWarningByLatestFc('서해남부남쪽안쪽먼바다', alertType, fcTimeNum);
+        } else if (fullReg.includes('남해서부') && regKo.includes('서쪽먼바다')) {
+            setSeaWarningByLatestFc('남해서부서쪽먼바다', alertType, fcTimeNum);
+        } else if (fullReg.includes('제주도') && regKo.includes('북부앞바다')) {
+            setSeaWarningByLatestFc('제주도북부앞바다', alertType, fcTimeNum);
+        }
+    };
+
     const csvRecords = parseKmaWarnRecords(rawText);
     if (csvRecords.length > 0) {
         csvRecords.forEach(rec => {
@@ -69,47 +113,7 @@ function parseWeatherWarnings(rawText) {
                 if (efDigits.length >= 12) maxEfStr = efDigits;
             }
 
-            if (!wrn.includes('풍랑') && !wrn.includes('해상')) return;
-
-            let tmEfMs = 0;
-            let efHourStr = "15:00";
-            if (tmEfStr.length >= 10) {
-                let y = parseInt(tmEfStr.substring(0, 4), 10);
-                let m = parseInt(tmEfStr.substring(4, 6), 10) - 1;
-                let d = parseInt(tmEfStr.substring(6, 8), 10);
-                let h = parseInt(tmEfStr.substring(8, 10), 10);
-                let min = tmEfStr.length >= 12 ? parseInt(tmEfStr.substring(10, 12), 10) : 0;
-                tmEfMs = new Date(y, m, d, h, min, 0).getTime();
-                efHourStr = `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
-            }
-
-            let alertType = '풍랑예비특보';
-            let isPurePreWarning = lvl.includes('예비') || cmd === '2' || wrn.includes('예비') || regKo.includes('예비');
-
-            if (isPurePreWarning) alertType = '풍랑예비특보';
-            else {
-                let isGyeongbo = lvl.includes('경보');
-                let baseName = isGyeongbo ? '풍랑경보' : '풍랑주의보';
-                if (tmEfMs > 0 && nowMs < tmEfMs) alertType = `${baseName}(발효예정 ${efHourStr})`;
-                else if (tmEfMs > 0 && nowMs >= tmEfMs) alertType = `${baseName}(발효중)`;
-                else alertType = `${baseName}(발효중)`;
-            }
-
-            if (fullReg.includes('서해남부') && regKo.includes('전남북부')) {
-                setSeaWarningByLatestFc('서해남부앞바다(전남북부)', alertType, fcTimeNum);
-            } else if (fullReg.includes('서해남부') && regKo.includes('전남중부')) {
-                setSeaWarningByLatestFc('서해남부앞바다(전남중부)', alertType, fcTimeNum);
-            } else if (fullReg.includes('서해남부') && regKo.includes('전남남부')) {
-                setSeaWarningByLatestFc('서해남부앞바다(전남남부)', alertType, fcTimeNum);
-            } else if (fullReg.includes('서해남부') && regKo.includes('북쪽안쪽먼바다')) {
-                setSeaWarningByLatestFc('서해남부북쪽안쪽먼바다', alertType, fcTimeNum);
-            } else if (fullReg.includes('서해남부') && (regKo.includes('남쪽안쪽먼바다') || regKo.includes('남쪽바깥먼바다'))) {
-                setSeaWarningByLatestFc('서해남부남쪽안쪽먼바다', alertType, fcTimeNum);
-            } else if (fullReg.includes('남해서부') && regKo.includes('서쪽먼바다')) {
-                setSeaWarningByLatestFc('남해서부서쪽먼바다', alertType, fcTimeNum);
-            } else if (fullReg.includes('제주도') && regKo.includes('북부앞바다')) {
-                setSeaWarningByLatestFc('제주도북부앞바다', alertType, fcTimeNum);
-            }
+            mapSeaKeyAndAlert(fullReg, regKo, wrn, lvl, cmd, tmEfStr, fcTimeNum);
         });
         if (maxFcStr) latestWarnTmFc = maxFcStr;
         if (maxEfStr) latestWarnTmEf = maxEfStr;
@@ -126,24 +130,18 @@ function parseWeatherWarnings(rawText) {
             let wrn = String(item.WRN || '').replace(/\s/g, '');
             let lvl = String(item.LVL || '').replace(/\s/g, '');
             let cmd = String(item.CMD || '').replace(/\s/g, '');
+            let tmEfStr = String(item.TM_EF || '').replace(/\D/g, '');
             let fcDigits = String(item.TM_FC || '0').replace(/\D/g, '').substring(0, 12);
-            let efDigits = String(item.TM_EF || '0').replace(/\D/g, '').substring(0, 12);
+            let efDigits = tmEfStr.substring(0, 12);
             let fcTimeNum = parseInt(fcDigits, 10) || 0;
+
             if (fcDigits.length >= 12 && fcDigits >= maxFcStr) {
                 maxFcStr = fcDigits;
                 if (efDigits.length >= 12) maxEfStr = efDigits;
             }
             if (cmd.includes('해제') || cmd === '3') return;
-            if (!wrn.includes('풍랑') && !wrn.includes('해상')) return;
 
-            let alertType = lvl.includes('예비') ? '풍랑예비특보' : (lvl.includes('경보') ? '풍랑경보(발효중)' : '풍랑주의보(발효중)');
-            if (fullReg.includes('서해남부') && regKo.includes('전남북부')) setSeaWarningByLatestFc('서해남부앞바다(전남북부)', alertType, fcTimeNum);
-            else if (fullReg.includes('서해남부') && regKo.includes('전남중부')) setSeaWarningByLatestFc('서해남부앞바다(전남중부)', alertType, fcTimeNum);
-            else if (fullReg.includes('서해남부') && regKo.includes('전남남부')) setSeaWarningByLatestFc('서해남부앞바다(전남남부)', alertType, fcTimeNum);
-            else if (fullReg.includes('서해남부') && regKo.includes('북쪽안쪽먼바다')) setSeaWarningByLatestFc('서해남부북쪽안쪽먼바다', alertType, fcTimeNum);
-            else if (fullReg.includes('서해남부') && regKo.includes('남쪽안쪽먼바다')) setSeaWarningByLatestFc('서해남부남쪽안쪽먼바다', alertType, fcTimeNum);
-            else if (fullReg.includes('남해서부') && regKo.includes('서쪽먼바다')) setSeaWarningByLatestFc('남해서부서쪽먼바다', alertType, fcTimeNum);
-            else if (fullReg.includes('제주도') && regKo.includes('북부앞바다')) setSeaWarningByLatestFc('제주도북부앞바다', alertType, fcTimeNum);
+            mapSeaKeyAndAlert(fullReg, regKo, wrn, lvl, cmd, tmEfStr, fcTimeNum);
         });
         if (maxFcStr) latestWarnTmFc = maxFcStr;
         if (maxEfStr) latestWarnTmEf = maxEfStr;
@@ -685,7 +683,6 @@ window.fetchWeatherRealtime = async (isAuto = false) => {
                             ? rawWd1
                             : ((!isNaN(rawWd2) && rawWd2 >= 0 && rawWd2 <= 360) ? rawWd2 : NaN);
 
-                        // 거스트: WS1_GST 우선, 결측/비정상 시 WS2_GST 대체
                         let useGst = isValidGust(rawGst1) ? rawGst1 : (isValidGust(rawGst2) ? rawGst2 : NaN);
 
                         let rawMaxWh = parseFloat(cols[idxMaxWh]);
